@@ -1,0 +1,24 @@
+# Electron leftovers (not used)
+main.js
+preload.js
+package.json
+package-lock.json
+renderer/
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+venv/
+.venv/
+env/
+
+# Temp nmap output files
+*.xml
+
+# OS
+.DS_Store
+Thumbs.db

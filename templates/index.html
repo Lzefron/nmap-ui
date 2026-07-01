@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Nmap UI</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--bg2:#161b22;--bg3:#1c2128;--bg4:#21262d;
+  --border:#30363d;--border2:#21262d;
+  --text:#c9d1d9;--dim:#7d8590;
+  --blue:#58a6ff;--blue-bg:#1f3a5f;
+  --green:#3fb950;--green-bg:#1a3a25;
+  --yellow:#d29922;--yellow-bg:rgba(210,153,34,.12);
+  --red:#f85149;--red-bg:#3d1f1f;
+  --purple:#bc8cff;
+  --r:8px;--rs:4px;
+  --mono:'Cascadia Code','Fira Code','Consolas',monospace;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;line-height:1.5;overflow:hidden}
+
+/* ── HEADER ── */
+.header{display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:48px;background:var(--bg2);border-bottom:1px solid var(--border);flex-shrink:0}
+.header-logo{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;letter-spacing:.5px}
+.logo-icon{font-size:22px;color:var(--blue)}
+.header-right{display:flex;align-items:center;gap:10px}
+.nmap-status{font-size:12px;font-family:var(--mono);padding:4px 10px;border-radius:20px}
+.status-ok{background:var(--green-bg);color:var(--green);border:1px solid var(--green)}
+.status-err{background:var(--red-bg);color:var(--red);border:1px solid var(--red)}
+.install-link{font-size:12px;color:var(--blue);text-decoration:underline;cursor:pointer}
+
+/* ── LAYOUT ── */
+.layout{display:flex;height:calc(100vh - 48px);overflow:hidden}
+
+/* ── SIDEBAR ── */
+.sidebar{width:310px;min-width:290px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.sb-section{padding:14px 14px 0}
+.sb-label{display:block;font-size:10px;font-weight:700;letter-spacing:1.2px;color:var(--dim);margin-bottom:8px;text-transform:uppercase}
+
+.target-input{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:var(--rs);color:var(--text);font-family:var(--mono);font-size:13px;padding:8px 10px;outline:none;transition:border-color .15s}
+.target-input:focus{border-color:var(--blue)}
+.target-input::placeholder{color:var(--dim)}
+
+.hints{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border2)}
+.hint{font-size:11px;font-family:var(--mono);color:var(--blue);background:var(--blue-bg);border-radius:3px;padding:2px 7px;cursor:pointer;transition:opacity .15s}
+.hint:hover{opacity:.75}
+
+.scan-type-section{flex:1;overflow:hidden;display:flex;flex-direction:column;padding:14px 14px 0}
+.scan-list{flex:1;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent;padding-bottom:8px}
+.scan-list::-webkit-scrollbar{width:4px}
+.scan-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+.cat-label{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--dim);padding:12px 2px 5px;text-transform:uppercase;display:flex;align-items:center;gap:6px}
+.cat-label::after{content:'';flex:1;height:1px;background:var(--border2)}
+
+.scan-item{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:var(--rs);cursor:pointer;transition:background .12s;margin-bottom:1px;border:1px solid transparent}
+.scan-item:hover{background:var(--bg3)}
+.scan-item.selected{background:var(--blue-bg);border-color:var(--blue)}
+.si-icon{font-size:16px;width:24px;text-align:center;flex-shrink:0}
+.si-body{flex:1;min-width:0}
+.si-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scan-item.selected .si-name{color:var(--blue)}
+.si-sub{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si-admin{font-size:10px;color:var(--yellow);background:var(--yellow-bg);border-radius:3px;padding:1px 5px;flex-shrink:0;border:1px solid rgba(210,153,34,.3)}
+.si-info{background:none;border:none;color:var(--dim);cursor:pointer;font-size:14px;padding:2px 5px;border-radius:4px;flex-shrink:0;opacity:0;transition:opacity .12s,color .12s}
+.scan-item:hover .si-info{opacity:1}
+.si-info:hover{color:var(--blue)}
+
+.sb-actions{padding:12px 14px;border-top:1px solid var(--border);flex-shrink:0}
+.btn-scan{width:100%;background:var(--blue);color:#000;border:none;border-radius:var(--r);padding:10px;font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:opacity .15s,transform .1s}
+.btn-scan:hover{opacity:.88}
+.btn-scan:active{transform:scale(.98)}
+.btn-scan:disabled{opacity:.35;cursor:not-allowed}
+.btn-stop{width:100%;background:var(--red-bg);color:var(--red);border:1px solid var(--red);border-radius:var(--r);padding:10px;font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:background .15s,color .15s;display:none}
+.btn-stop:hover{background:var(--red);color:#fff}
+.sb-footer{padding:8px 14px;font-size:11px;color:var(--dim);font-family:var(--mono);border-top:1px solid var(--border2);flex-shrink:0}
+
+/* ── MAIN ── */
+.main{flex:1;overflow:hidden;position:relative}
+.panel{position:absolute;inset:0;overflow:auto;opacity:0;pointer-events:none;transition:opacity .2s}
+.panel.active{opacity:1;pointer-events:all}
+
+/* ── IDLE ── */
+.idle-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:40px;text-align:center}
+.idle-glyph{font-size:70px;color:var(--blue);margin-bottom:14px;animation:glow 3s ease-in-out infinite}
+@keyframes glow{0%,100%{opacity:1;text-shadow:0 0 20px var(--blue)}50%{opacity:.4;text-shadow:none}}
+.idle-h{font-size:30px;font-weight:700;margin-bottom:8px}
+.idle-sub{font-size:15px;color:var(--dim);margin-bottom:36px}
+.tip-row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-bottom:28px;max-width:680px}
+.tip-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:16px 18px;display:flex;gap:12px;align-items:flex-start;text-align:left;max-width:210px}
+.tip-icon{font-size:22px}
+.tip-text{font-size:13px;color:var(--dim);line-height:1.5}
+.tip-text strong{color:var(--text)}
+.legal{font-size:12px;color:var(--dim);border:1px solid var(--border);border-radius:var(--rs);padding:6px 14px;background:var(--bg2)}
+
+/* ── SCANNING ── */
+#panel-scanning{overflow:hidden;display:flex;flex-direction:column}
+.scanning-top{display:flex;gap:28px;align-items:center;padding:28px 28px 18px;flex-shrink:0}
+.ring-wrap{position:relative;width:84px;height:84px;flex-shrink:0}
+.ring-svg{width:84px;height:84px;transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:var(--border);stroke-width:4}
+.ring-arc{fill:none;stroke:var(--blue);stroke-width:4;stroke-linecap:round;stroke-dasharray:226;stroke-dashoffset:226;animation:spin-arc 2s linear infinite}
+@keyframes spin-arc{0%{stroke-dashoffset:226}50%{stroke-dashoffset:56}100%{stroke-dashoffset:226}}
+.ring-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:28px}
+.scan-meta-name{font-size:20px;font-weight:700;margin-bottom:4px}
+.scan-meta-target{font-size:13px;font-family:var(--mono);color:var(--blue);margin-bottom:12px}
+.meta-row{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.meta-k{font-size:11px;color:var(--dim);width:72px;flex-shrink:0;text-transform:uppercase;letter-spacing:.5px}
+.meta-v{font-size:13px;font-family:var(--mono)}
+.cmd-pill{font-size:11px;font-family:var(--mono);color:var(--green);background:var(--green-bg);border-radius:4px;padding:2px 8px;word-break:break-all}
+
+.term-wrap{margin:0 28px 20px;border-radius:var(--r);overflow:hidden;border:1px solid var(--border);flex:1;display:flex;flex-direction:column;min-height:0}
+.term-header{display:flex;align-items:center;gap:6px;background:var(--bg3);padding:8px 12px;border-bottom:1px solid var(--border);flex-shrink:0}
+.dot{width:11px;height:11px;border-radius:50%}
+.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
+.term-title{font-size:11px;color:var(--dim);margin-left:6px;font-family:var(--mono)}
+.term-body{flex:1;overflow-y:auto;padding:12px 14px;background:#090c10;font-family:var(--mono);font-size:12px;line-height:1.65;color:#7ec87e;white-space:pre-wrap;word-break:break-all;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.term-body::-webkit-scrollbar{width:4px}
+.term-body::-webkit-scrollbar-thumb{background:var(--border)}
+.term-err{color:#f47a77}
+.term-info{color:#58a6ff}
+
+/* ── RESULTS ── */
+#panel-results{display:flex;flex-direction:column;overflow:hidden}
+.res-header{display:flex;align-items:flex-start;justify-content:space-between;padding:18px 24px 14px;border-bottom:1px solid var(--border);flex-shrink:0;gap:12px;flex-wrap:wrap}
+.res-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.res-title{font-size:20px;font-weight:700}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{font-size:11px;font-weight:600;border-radius:20px;padding:2px 10px;font-family:var(--mono)}
+.bg{background:var(--green-bg);color:var(--green)}
+.bb{background:var(--blue-bg);color:var(--blue)}
+.bd{background:var(--bg3);color:var(--dim)}
+.res-btns{display:flex;gap:6px;flex-wrap:wrap}
+.btn-sm{background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:var(--rs);padding:5px 12px;font-size:12px;cursor:pointer;transition:background .12s}
+.btn-sm:hover{background:var(--border)}
+.btn-sm-p{background:var(--blue-bg);border-color:var(--blue);color:var(--blue)}
+.btn-sm-p:hover{background:var(--blue);color:#000}
+
+.tabs{display:flex;padding:0 24px;border-bottom:1px solid var(--border);flex-shrink:0}
+.tab{background:none;border:none;border-bottom:2px solid transparent;color:var(--dim);padding:10px 16px;cursor:pointer;font-size:13px;font-weight:500;transition:color .12s,border-color .12s;margin-bottom:-1px}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+
+.tab-content{flex:1;overflow:hidden;position:relative}
+.tab-pane{position:absolute;inset:0;overflow-y:auto;padding:16px 24px;opacity:0;pointer-events:none;transition:opacity .15s;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.tab-pane::-webkit-scrollbar{width:4px}
+.tab-pane::-webkit-scrollbar-thumb{background:var(--border)}
+.tab-pane.active{opacity:1;pointer-events:all}
+#tab-raw{padding:16px 24px;display:flex;flex-direction:column}
+#tab-raw .term-wrap{flex:1;margin:0}
+
+.data-table{width:100%;border-collapse:collapse;font-size:13px}
+.data-table th{text-align:left;padding:8px 12px;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--border);white-space:nowrap}
+.data-table td{padding:10px 12px;border-bottom:1px solid var(--border2);vertical-align:top}
+.data-table tr:hover td{background:var(--bg2)}
+.data-table tr:last-child td{border-bottom:none}
+.open{color:var(--green);font-weight:600}
+.closed{color:var(--red)}
+.filtered{color:var(--yellow)}
+.up{color:var(--green);font-weight:600}
+.mono{font-family:var(--mono)}
+.dim{color:var(--dim)}
+
+.host-block{margin-bottom:20px}
+.host-block-title{font-size:13px;font-weight:700;color:var(--blue);font-family:var(--mono);margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.host-dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block}
+
+.empty{text-align:center;padding:60px 20px;color:var(--dim)}
+.empty-icon{font-size:42px;margin-bottom:12px}
+
+/* ── MODAL ── */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:999;padding:20px;display:none}
+.modal-bg.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:28px;max-width:520px;width:100%;max-height:82vh;overflow-y:auto;position:relative;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.modal::-webkit-scrollbar{width:4px}
+.modal::-webkit-scrollbar-thumb{background:var(--border)}
+.modal-x{position:absolute;top:14px;right:14px;background:none;border:none;color:var(--dim);cursor:pointer;font-size:18px;padding:3px 6px;border-radius:4px}
+.modal-x:hover{color:var(--text);background:var(--bg3)}
+.modal-icon{font-size:38px;margin-bottom:8px}
+.modal-name{font-size:20px;font-weight:700;margin-bottom:3px}
+.modal-cat{font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);margin-bottom:14px}
+.modal-desc{color:var(--dim);line-height:1.65;margin-bottom:20px;font-size:13px}
+.modal-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:20px}
+.modal-stat{background:var(--bg3);border:1px solid var(--border);border-radius:var(--rs);padding:10px 12px}
+.modal-stat-k{font-size:10px;color:var(--dim);font-weight:700;letter-spacing:.8px;text-transform:uppercase;margin-bottom:4px}
+.modal-stat-v{font-size:12px;font-family:var(--mono);word-break:break-all}
+.modal-sec-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:8px}
+.modal-list{list-style:none;margin-bottom:16px}
+.modal-list li{padding:3px 0 3px 16px;position:relative;font-size:13px;color:var(--dim)}
+.modal-list li::before{content:'▸';position:absolute;left:0;color:var(--blue)}
+.modal-warn{background:var(--yellow-bg);border:1px solid var(--yellow);border-radius:var(--rs);padding:10px 12px;font-size:12px;color:var(--yellow);line-height:1.5;margin-bottom:16px}
+.modal-select{width:100%;background:var(--blue);color:#000;border:none;border-radius:var(--r);padding:10px;font-size:14px;font-weight:700;cursor:pointer;margin-top:4px}
+.modal-select:hover{opacity:.88}
+
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-logo">
+    <span class="logo-icon">◈</span>
+    Nmap UI
+  </div>
+  <div class="header-right">
+    {% if nmap_available %}
+      <span class="nmap-status status-ok">✓ {{ nmap_version }}</span>
+    {% else %}
+      <span class="nmap-status status-err">✗ nmap not found</span>
+      <a class="install-link" href="https://nmap.org/download" target="_blank">Download nmap →</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-section">
+      <label class="sb-label">Target</label>
+      <input id="target" class="target-input" type="text"
+        placeholder="192.168.1.1 or host.com or 10.0.0.0/24"
+        autocomplete="off" spellcheck="false" />
+      <div class="hints">
+        <span class="hint" onclick="setTarget('localhost')">localhost</span>
+        <span class="hint" onclick="setTarget('192.168.1.1')">192.168.1.1</span>
+        <span class="hint" onclick="setTarget('192.168.1.0/24')">subnet /24</span>
+        <span class="hint" onclick="setTarget('scanme.nmap.org')">scanme.nmap.org</span>
+      </div>
+    </div>
+
+    <div class="scan-type-section">
+      <label class="sb-label">Scan Type</label>
+      <div class="scan-list" id="scan-list"></div>
+    </div>
+
+    <div class="sb-actions">
+      <button class="btn-scan" id="btn-scan" onclick="startScan()">
+        <span>▶</span> Start Scan
+      </button>
+      <button class="btn-stop" id="btn-stop" onclick="stopScan()">
+        <span>■</span> Stop Scan
+      </button>
+    </div>
+
+    <div class="sb-footer" id="sb-footer">
+      {% if nmap_available %}nmap ready{% else %}nmap not installed{% endif %}
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- IDLE -->
+    <div class="panel active" id="panel-idle">
+      <div class="idle-wrap">
+        <div class="idle-glyph">◈</div>
+        <h2 class="idle-h">Nmap UI</h2>
+        <p class="idle-sub">Enter a target, pick a scan type, and hit Start</p>
+        <div class="tip-row">
+          <div class="tip-card">
+            <div class="tip-icon">⚡</div>
+            <div class="tip-text"><strong>Quick Scan</strong> — the fastest way to find open ports on common services</div>
+          </div>
+          <div class="tip-card">
+            <div class="tip-icon">🔍</div>
+            <div class="tip-text"><strong>Intense Scan</strong> — full OS + service version + script analysis in one</div>
+          </div>
+          <div class="tip-card">
+            <div class="tip-icon">📡</div>
+            <div class="tip-text"><strong>Ping Scan</strong> — discover which hosts in a subnet are alive</div>
+          </div>
+        </div>
+        <p class="legal">⚠ Only scan targets you own or have explicit permission to test.</p>
+      </div>
+    </div>
+
+    <!-- SCANNING -->
+    <div class="panel" id="panel-scanning">
+      <div class="scanning-top">
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 84 84">
+            <circle class="ring-bg" cx="42" cy="42" r="36"/>
+            <circle class="ring-arc" cx="42" cy="42" r="36"/>
+          </svg>
+          <div class="ring-center" id="ring-icon">⚡</div>
+        </div>
+        <div>
+          <div class="scan-meta-name" id="scan-name">Quick Scan</div>
+          <div class="scan-meta-target" id="scan-target">192.168.1.1</div>
+          <div class="meta-row"><span class="meta-k">Est. time</span><span class="meta-v" id="meta-est">15–30s</span></div>
+          <div class="meta-row"><span class="meta-k">Elapsed</span><span class="meta-v" id="meta-elapsed">0s</span></div>
+          <div class="meta-row"><span class="meta-k">Command</span><span class="cmd-pill" id="meta-cmd">nmap -T4 -F ...</span></div>
+        </div>
+      </div>
+      <div class="term-wrap">
+        <div class="term-header">
+          <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+          <span class="term-title">Live Output</span>
+        </div>
+        <div class="term-body" id="term-live"></div>
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div class="panel" id="panel-results">
+      <div class="res-header">
+        <div class="res-title-row">
+          <h2 class="res-title">Scan Complete</h2>
+          <div class="badges">
+            <span class="badge bg" id="badge-hosts">0 hosts up</span>
+            <span class="badge bb" id="badge-ports">0 open ports</span>
+            <span class="badge bd" id="badge-time">0s</span>
+          </div>
+        </div>
+        <div class="res-btns">
+          <button class="btn-sm" onclick="copyOutput()">⎘ Copy Raw</button>
+          <button class="btn-sm btn-sm-p" onclick="newScan()">+ New Scan</button>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="hosts" onclick="switchTab('hosts',this)">Hosts</button>
+        <button class="tab" data-tab="ports" onclick="switchTab('ports',this)">Open Ports</button>
+        <button class="tab" data-tab="raw" onclick="switchTab('raw',this)">Raw Output</button>
+      </div>
+
+      <div class="tab-content">
+        <div id="tab-hosts" class="tab-pane active"><div id="hosts-body"></div></div>
+        <div id="tab-ports" class="tab-pane"><div id="ports-body"></div></div>
+        <div id="tab-raw" class="tab-pane">
+          <div class="term-wrap">
+            <div class="term-header">
+              <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+              <span class="term-title">Raw Output</span>
+            </div>
+            <div class="term-body" id="term-raw"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- INFO MODAL -->
+<div class="modal-bg" id="modal-bg" onclick="closeModal(event)">
+  <div class="modal" id="modal-box">
+    <button class="modal-x" onclick="closeModal()">✕</button>
+    <div class="modal-icon" id="m-icon"></div>
+    <div class="modal-name" id="m-name"></div>
+    <div class="modal-cat" id="m-cat"></div>
+    <div class="modal-desc" id="m-desc"></div>
+    <div class="modal-grid">
+      <div class="modal-stat"><div class="modal-stat-k">Command</div><div class="modal-stat-v" id="m-cmd"></div></div>
+      <div class="modal-stat"><div class="modal-stat-k">Est. Time</div><div class="modal-stat-v" id="m-time"></div></div>
+      <div class="modal-stat"><div class="modal-stat-k">Needs Admin</div><div class="modal-stat-v" id="m-admin"></div></div>
+    </div>
+    <div class="modal-sec-title">Use Cases</div>
+    <ul class="modal-list" id="m-uses"></ul>
+    <div id="m-warn-wrap"></div>
+    <button class="modal-select" id="m-select" onclick="selectFromModal()">Select This Scan</button>
+  </div>
+</div>
+
+<script>
+// ──────────────────────────────────────────
+// SCAN TYPE DEFINITIONS
+// ──────────────────────────────────────────
+const SCANS = [
+  // POPULAR
+  {
+    id:'quick', cat:'Popular', icon:'⚡', name:'Quick Scan',
+    args:['-T4','-F'],
+    est:'15–30 seconds',
+    admin:false,
+    desc:'Scans the 100 most commonly used ports at high speed. The best starting point for any target — you get results fast and catch the vast majority of exposed services.',
+    uses:['First look at an unknown target','Checking if common services (HTTP, SSH, RDP) are exposed','Rapid network auditing when time is limited','Confirming a host is alive and reachable'],
+    warn:null
+  },
+  {
+    id:'ping', cat:'Popular', icon:'📡', name:'Ping Scan',
+    args:['-sn'],
+    est:'5–15 seconds',
+    admin:false,
+    desc:'Discovers which hosts are online without scanning any ports. Ideal for mapping a whole subnet to find live machines before doing deeper scans.',
+    uses:['Finding all live hosts in a subnet (e.g. 192.168.1.0/24)','Pre-scan host discovery before port scanning','Checking if a specific host is online','Asset inventory on a local network'],
+    warn:null
+  },
+  {
+    id:'intense', cat:'Popular', icon:'🔍', name:'Intense Scan',
+    args:['-T4','-A','-v'],
+    est:'2–5 minutes',
+    admin:false,
+    desc:'The all-in-one scan: detects OS, identifies service versions, runs default NSE scripts, and performs traceroute. Noisy but very informative. Best for thorough analysis of a single host.',
+    uses:['Deep reconnaissance of a specific host','Penetration test initial enumeration','Identifying all running services and their versions','Understanding what OS and software version is running'],
+    warn:'This scan is noisy and will likely be detected by IDS/IPS systems.'
+  },
+  {
+    id:'version', cat:'Popular', icon:'🏷️', name:'Service Version Detection',
+    args:['-sV','-T4'],
+    est:'1–3 minutes',
+    admin:false,
+    desc:'Probes open ports and attempts to fingerprint the exact service name and version number. Crucial for identifying outdated or vulnerable software versions.',
+    uses:['Finding outdated software versions','Confirming service versions against CVE databases','Web server, database, and SSH banner grabbing','Compliance checks'],
+    warn:null
+  },
+  {
+    id:'os', cat:'Popular', icon:'💻', name:'OS Detection',
+    args:['-O','-T4'],
+    est:'30–60 seconds',
+    admin:true,
+    desc:'Uses TCP/IP fingerprinting to identify the operating system, OS version, and device type of the target. Requires at least one open and one closed port for best accuracy.',
+    uses:['Identifying Windows vs Linux systems','Network inventory classification','Targeting exploit frameworks appropriately','Identifying embedded devices, printers, routers'],
+    warn:'Requires administrator / root privileges to send raw packets.'
+  },
+  // ADVANCED
+  {
+    id:'syn', cat:'Advanced', icon:'🕵️', name:'SYN Stealth Scan',
+    args:['-sS','-T4'],
+    est:'30–90 seconds',
+    admin:true,
+    desc:'Sends SYN packets and reads the response without completing the TCP handshake (half-open). Faster and more stealthy than a full connect scan. Less likely to appear in application logs.',
+    uses:['Stealthy port scanning','Faster scanning than full connect','Scanning when you need to avoid application-level logging','Penetration testing engagements'],
+    warn:'Requires administrator / root privileges. Still visible to firewalls and network monitoring.'
+  },
+  {
+    id:'full', cat:'Advanced', icon:'🔭', name:'Full Port Scan',
+    args:['-p-','-T4'],
+    est:'5–15 minutes',
+    admin:false,
+    desc:'Scans all 65,535 TCP ports instead of just the common ones. Catches services running on non-standard ports that quick scans would miss.',
+    uses:['Finding services hidden on unusual ports','Comprehensive security audits','Catching backdoors or unusual listeners','When a quick scan finds nothing but you suspect more'],
+    warn:'Takes significantly longer than standard scans. Very noisy.'
+  },
+  {
+    id:'udp', cat:'Advanced', icon:'📶', name:'UDP Scan',
+    args:['-sU','-T4'],
+    est:'10–20 minutes',
+    admin:true,
+    desc:'Scans UDP ports, which are often overlooked. Finds DNS (53), SNMP (161), NTP (123), DHCP (67/68), and other UDP-based services that TCP scans miss entirely.',
+    uses:['Finding DNS servers and testing for DNS amplification','SNMP discovery for network device info','NTP server identification','VPN endpoints (IKE/IPSec on UDP 500)'],
+    warn:'Very slow. Requires admin privileges. UDP is unreliable so results may be inconsistent.'
+  },
+  {
+    id:'vuln', cat:'Advanced', icon:'🛡️', name:'Vulnerability Scan',
+    args:['--script','vuln','-T4'],
+    est:'5–15 minutes',
+    admin:false,
+    desc:'Runs the NSE vulnerability script category against detected open ports. Checks for known CVEs, misconfigurations, and exploitable services using nmap\'s built-in script engine.',
+    uses:['Quick vulnerability assessment','Finding EternalBlue (MS17-010), Heartbleed, ShellShock','Checking for common web application vulnerabilities','Pre-engagement recon for penetration tests'],
+    warn:'Some vulnerability scripts may cause service disruption. Use only on targets you own or are authorized to test.'
+  },
+  {
+    id:'aggressive', cat:'Advanced', icon:'💥', name:'Aggressive Scan',
+    args:['-A','-T4'],
+    est:'3–8 minutes',
+    admin:false,
+    desc:'Enables OS detection (-O), version detection (-sV), script scanning (-sC), and traceroute (--traceroute) in a single command. Equivalent to intense scan but without the verbose flag.',
+    uses:['Comprehensive single-command enumeration','CTF reconnaissance','Generating full host profiles','Security audit with minimal command complexity'],
+    warn:'Very noisy — will trigger most IDS/IPS systems. Not suitable for stealthy operations.'
+  },
+  // SCRIPTS
+  {
+    id:'scripts', cat:'Scripts', icon:'📜', name:'Default Scripts',
+    args:['-sC','-T4'],
+    est:'1–3 minutes',
+    admin:false,
+    desc:'Runs the default set of NSE (Nmap Scripting Engine) scripts. These gather additional information like SSL certificates, HTTP titles, SSH host keys, FTP banners, and more.',
+    uses:['Automated information gathering','Extracting SSL/TLS certificate details','Getting HTTP titles and headers','SMB version and signing checks'],
+    warn:null
+  },
+  {
+    id:'http', cat:'Scripts', icon:'🌐', name:'HTTP Enumeration',
+    args:['-p','80,443,8080,8443,8000','--script','http-enum,http-headers,http-methods,http-title','-T4'],
+    est:'1–5 minutes',
+    admin:false,
+    desc:'Focuses on web services: enumerates directories and files, reads HTTP headers, identifies allowed methods, and grabs page titles. Great for web application reconnaissance.',
+    uses:['Finding hidden directories on web servers','Reading security headers (HSTS, CSP, X-Frame-Options)','Identifying admin panels and login pages','Checking allowed HTTP methods (PUT, DELETE)'],
+    warn:null
+  },
+  {
+    id:'smb', cat:'Scripts', icon:'🗂️', name:'SMB Enumeration',
+    args:['-p','445,139','--script','smb-enum-shares,smb-enum-users,smb-os-discovery,smb-security-mode','-T4'],
+    est:'1–3 minutes',
+    admin:false,
+    desc:'Enumerates SMB shares, users, OS details, and security settings on Windows hosts. Useful for finding open file shares and misconfigured SMB services.',
+    uses:['Discovering open/readable SMB shares','Windows OS version fingerprinting via SMB','Checking for SMB signing (relay attack prerequisite)','Finding guest-accessible shares'],
+    warn:null
+  },
+  {
+    id:'ssh', cat:'Scripts', icon:'🔑', name:'SSH Audit',
+    args:['-p','22','--script','ssh-auth-methods,ssh-hostkey,ssh2-enum-algos','-T4'],
+    est:'20–40 seconds',
+    admin:false,
+    desc:'Audits SSH services: lists supported authentication methods, grabs host keys, and enumerates supported ciphers and algorithms. Helps identify weak SSH configurations.',
+    uses:['Checking if SSH allows password auth (vs key-only)','Auditing supported cipher suites','Grabbing SSH host key fingerprints','Identifying legacy/weak algorithms'],
+    warn:null
+  },
+  {
+    id:'dns', cat:'Scripts', icon:'🌍', name:'DNS Reconnaissance',
+    args:['-sU','-p','53','--script','dns-recursion,dns-zone-transfer,dns-brute','-T4'],
+    est:'1–3 minutes',
+    admin:true,
+    desc:'Tests DNS servers for misconfiguration: checks if recursion is open, attempts zone transfers, and brutes common subdomain names. Open resolvers can be abused for amplification attacks.',
+    uses:['Finding open DNS resolvers','Attempting zone transfers for domain mapping','Testing internal DNS for information exposure','Identifying DNS amplification attack surfaces'],
+    warn:'DNS brute-forcing generates significant traffic. Zone transfer attempts may be logged.'
+  },
+  // EVASION
+  {
+    id:'decoy', cat:'Evasion', icon:'🎭', name:'Decoy Scan',
+    args:['-D','RND:10','-T4'],
+    est:'30–90 seconds',
+    admin:false,
+    desc:'Mixes your real IP address with 10 randomly generated decoy addresses in the scan. Makes it harder for the target to identify the true source from firewall logs.',
+    uses:['Obscuring the true scan source','Confusing IDS log analysis','Penetration tests where source obfuscation is a requirement','Testing if target logs decoy traffic correctly'],
+    warn:'Decoys do not make you anonymous — your real IP is still among the decoys. Not a substitute for proper anonymity.'
+  },
+  {
+    id:'frag', cat:'Evasion', icon:'🔓', name:'Fragmented Packets',
+    args:['-f','--mtu','24','-T4'],
+    est:'1–3 minutes',
+    admin:true,
+    desc:'Fragments IP packets into tiny 24-byte chunks to bypass simplistic firewall and IDS packet inspection rules. Some older or misconfigured systems fail to reassemble or inspect fragmented traffic.',
+    uses:['Bypassing stateless packet filters','Testing firewall packet reassembly behavior','Evading simple signature-based IDS','Firewall rule validation during pen tests'],
+    warn:'Requires admin/root privileges. Many modern firewalls handle fragmentation correctly and this will not bypass them.'
+  },
+  // COMPREHENSIVE
+  {
+    id:'slow_comp', cat:'Comprehensive', icon:'🔬', name:'Slow & Thorough',
+    args:['-sS','-sU','-T4','-A','-v','-p-'],
+    est:'30–60+ minutes',
+    admin:true,
+    desc:'The most comprehensive scan possible: all 65,535 TCP ports, UDP ports, OS detection, version detection, scripts, and traceroute — all at once. Use for complete host profiling.',
+    uses:['Full security audit of a single critical host','Final comprehensive scan before a pentest report','Complete asset profiling','When you have time and want to miss nothing'],
+    warn:'Takes a very long time. Extremely noisy. Requires admin privileges. Do not use against production systems during business hours.'
+  },
+];
+
+// ──────────────────────────────────────────
+// STATE
+// ──────────────────────────────────────────
+let selectedScan = SCANS[0];
+let modalScan = null;
+let scanRunning = false;
+let elapsedTimer = null;
+let elapsedSec = 0;
+let liveText = '';
+let eventSource = null;
+
+// ──────────────────────────────────────────
+// BUILD SIDEBAR SCAN LIST
+// ──────────────────────────────────────────
+function buildScanList() {
+  const el = document.getElementById('scan-list');
+  const cats = [...new Set(SCANS.map(s => s.cat))];
+  cats.forEach(cat => {
+    const catDiv = document.createElement('div');
+    catDiv.className = 'cat-label';
+    catDiv.textContent = cat;
+    el.appendChild(catDiv);
+    SCANS.filter(s => s.cat === cat).forEach(scan => {
+      el.appendChild(makeScanItem(scan));
+    });
+  });
+  // select first
+  el.querySelector('.scan-item').classList.add('selected');
+}
+
+function makeScanItem(scan) {
+  const div = document.createElement('div');
+  div.className = 'scan-item';
+  div.dataset.id = scan.id;
+  div.innerHTML = `
+    <span class="si-icon">${scan.icon}</span>
+    <div class="si-body">
+      <div class="si-name">${scan.name}</div>
+      <div class="si-sub">${scan.est}</div>
+    </div>
+    ${scan.admin ? '<span class="si-admin">Admin</span>' : ''}
+    <button class="si-info" title="View details" onclick="openModal('${scan.id}',event)">ℹ</button>
+  `;
+  div.addEventListener('click', (e) => {
+    if (e.target.classList.contains('si-info')) return;
+    selectScan(scan.id);
+  });
+  return div;
+}
+
+function selectScan(id) {
+  selectedScan = SCANS.find(s => s.id === id);
+  document.querySelectorAll('.scan-item').forEach(el => {
+    el.classList.toggle('selected', el.dataset.id === id);
+  });
+}
+
+// ──────────────────────────────────────────
+// HELPERS
+// ──────────────────────────────────────────
+function setTarget(v) { document.getElementById('target').value = v; }
+
+function showPanel(id) {
+  ['panel-idle','panel-scanning','panel-results'].forEach(p => {
+    document.getElementById(p).classList.remove('active');
+  });
+  document.getElementById(id).classList.add('active');
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+function fmtSec(s) {
+  if (s < 60) return s + 's';
+  const m = Math.floor(s / 60), r = s % 60;
+  return r ? `${m}m ${r}s` : `${m}m`;
+}
+
+// ──────────────────────────────────────────
+// SCAN LIFECYCLE
+// ──────────────────────────────────────────
+async function startScan() {
+  const target = document.getElementById('target').value.trim();
+  if (!target) { alert('Please enter a target IP or hostname.'); return; }
+  if (!selectedScan) { alert('Please select a scan type.'); return; }
+
+  // Reset UI
+  liveText = '';
+  document.getElementById('term-live').textContent = '';
+  elapsedSec = 0;
+
+  // Update scanning panel
+  document.getElementById('scan-name').textContent = selectedScan.name;
+  document.getElementById('scan-target').textContent = target;
+  document.getElementById('meta-est').textContent = selectedScan.est;
+  document.getElementById('meta-elapsed').textContent = '0s';
+  document.getElementById('ring-icon').textContent = selectedScan.icon;
+  document.getElementById('meta-cmd').textContent = 'nmap ' + selectedScan.args.join(' ') + ' ' + target;
+
+  showPanel('panel-scanning');
+  setScanningState(true);
+
+  // Start timer
+  elapsedTimer = setInterval(() => {
+    elapsedSec++;
+    document.getElementById('meta-elapsed').textContent = fmtSec(elapsedSec);
+  }, 1000);
+
+  // Post to backend
+  let resp;
+  try {
+    resp = await fetch('/api/scan', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ target, args: selectedScan.args })
+    });
+  } catch(e) {
+    appendTerm('[ERROR] Could not connect to backend: ' + e.message, 'err');
+    setScanningState(false);
+    clearInterval(elapsedTimer);
+    return;
+  }
+
+  if (!resp.ok) {
+    const err = await resp.json();
+    appendTerm('[ERROR] ' + (err.error || 'Unknown error'), 'err');
+    setScanningState(false);
+    clearInterval(elapsedTimer);
+    return;
+  }
+
+  // Open SSE stream
+  if (eventSource) eventSource.close();
+  eventSource = new EventSource('/api/stream');
+
+  eventSource.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'output') {
+      appendTerm(msg.data);
+    } else if (msg.type === 'done') {
+      finishScan(msg);
+    } else if (msg.type === 'stopped') {
+      appendTerm('\n[Scan stopped by user]', 'info');
+      setScanningState(false);
+      clearInterval(elapsedTimer);
+      eventSource.close();
+    }
+  };
+
+  eventSource.onerror = () => {
+    eventSource.close();
+    if (scanRunning) {
+      appendTerm('\n[Stream connection lost]', 'err');
+      setScanningState(false);
+      clearInterval(elapsedTimer);
+    }
+  };
+}
+
+function appendTerm(text, cls) {
+  liveText += text;
+  const el = document.getElementById('term-live');
+  if (cls === 'err') {
+    const span = document.createElement('span');
+    span.className = 'term-err';
+    span.textContent = text;
+    el.appendChild(span);
+  } else if (cls === 'info') {
+    const span = document.createElement('span');
+    span.className = 'term-info';
+    span.textContent = text;
+    el.appendChild(span);
+  } else {
+    el.appendChild(document.createTextNode(text));
+  }
+  el.scrollTop = el.scrollHeight;
+}
+
+function finishScan(msg) {
+  clearInterval(elapsedTimer);
+  setScanningState(false);
+  if (eventSource) { eventSource.close(); eventSource = null; }
+
+  const parsed = msg.parsed || {};
+  const finalElapsed = elapsedSec;
+
+  // Show results
+  renderResults(parsed, finalElapsed);
+  showPanel('panel-results');
+  // reset tab to hosts
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelector('[data-tab="hosts"]').classList.add('active');
+  document.getElementById('tab-hosts').classList.add('active');
+}
+
+async function stopScan() {
+  try { await fetch('/api/stop', {method:'POST'}); } catch(e) {}
+}
+
+function newScan() { showPanel('panel-idle'); }
+
+function setScanningState(running) {
+  scanRunning = running;
+  document.getElementById('btn-scan').style.display = running ? 'none' : 'flex';
+  document.getElementById('btn-stop').style.display = running ? 'flex' : 'none';
+}
+
+// ──────────────────────────────────────────
+// RENDER RESULTS
+// ──────────────────────────────────────────
+function renderResults(parsed, elapsedSec) {
+  const hosts = parsed.hosts || [];
+  const stats = parsed.stats || {};
+
+  const hostsUp = hosts.filter(h => h.state === 'up').length;
+  const openPorts = hosts.reduce((acc, h) => acc + (h.ports || []).filter(p => p.state === 'open').length, 0);
+
+  document.getElementById('badge-hosts').textContent = hostsUp + ' host' + (hostsUp !== 1 ? 's' : '') + ' up';
+  document.getElementById('badge-ports').textContent = openPorts + ' open port' + (openPorts !== 1 ? 's' : '');
+  document.getElementById('badge-time').textContent = fmtSec(elapsedSec);
+
+  // Hosts tab
+  const hostsBody = document.getElementById('hosts-body');
+  if (hosts.length === 0) {
+    hostsBody.innerHTML = `<div class="empty"><div class="empty-icon">🔇</div>No hosts found</div>`;
+  } else {
+    hostsBody.innerHTML = `
+      <table class="data-table">
+        <thead><tr>
+          <th>IP Address</th><th>Hostname</th><th>State</th>
+          <th>Open Ports</th><th>OS Guess</th>
+        </tr></thead>
+        <tbody>${hosts.map(h => {
+          const openCnt = (h.ports || []).filter(p => p.state === 'open').length;
+          const os = h.os && h.os[0] ? `${h.os[0].name} (${h.os[0].accuracy}%)` : '—';
+          const hn = h.hostnames.filter(Boolean).join(', ') || '—';
+          const stateClass = h.state === 'up' ? 'up' : 'closed';
+          return `<tr>
+            <td class="mono">${esc(h.ip)}</td>
+            <td class="dim">${esc(hn)}</td>
+            <td class="${stateClass}">${esc(h.state)}</td>
+            <td class="mono">${openCnt}</td>
+            <td class="dim">${esc(os)}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>`;
+  }
+
+  // Ports tab
+  const portsBody = document.getElementById('ports-body');
+  const allPorts = [];
+  hosts.forEach(h => {
+    (h.ports || []).forEach(p => {
+      allPorts.push({ ...p, host: h.ip });
+    });
+  });
+  const openOnly = allPorts.filter(p => p.state === 'open');
+
+  if (openOnly.length === 0) {
+    portsBody.innerHTML = `<div class="empty"><div class="empty-icon">🔒</div>No open ports found</div>`;
+  } else {
+    portsBody.innerHTML = `
+      <table class="data-table">
+        <thead><tr>
+          <th>Host</th><th>Port</th><th>Proto</th><th>State</th>
+          <th>Service</th><th>Version</th>
+        </tr></thead>
+        <tbody>${openOnly.map(p => {
+          const svc = p.service || '—';
+          const ver = [p.product, p.version, p.extrainfo].filter(Boolean).join(' ') || '—';
+          return `<tr>
+            <td class="mono dim">${esc(p.host)}</td>
+            <td class="mono open">${esc(p.portid)}</td>
+            <td class="mono dim">${esc(p.protocol)}</td>
+            <td class="open">${esc(p.state)}</td>
+            <td>${esc(svc)}</td>
+            <td class="dim">${esc(ver)}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>`;
+  }
+
+  // Raw tab
+  document.getElementById('term-raw').textContent = liveText;
+}
+
+function esc(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function copyOutput() {
+  navigator.clipboard.writeText(liveText).then(() => {
+    const btn = document.querySelector('.res-btns .btn-sm');
+    const orig = btn.textContent;
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => btn.textContent = orig, 1500);
+  });
+}
+
+// ──────────────────────────────────────────
+// MODAL
+// ──────────────────────────────────────────
+function openModal(id, e) {
+  if (e) e.stopPropagation();
+  const scan = SCANS.find(s => s.id === id);
+  if (!scan) return;
+  modalScan = scan;
+
+  document.getElementById('m-icon').textContent = scan.icon;
+  document.getElementById('m-name').textContent = scan.name;
+  document.getElementById('m-cat').textContent = scan.cat;
+  document.getElementById('m-desc').textContent = scan.desc;
+  document.getElementById('m-cmd').textContent = 'nmap ' + scan.args.join(' ') + ' <target>';
+  document.getElementById('m-time').textContent = scan.est;
+  document.getElementById('m-admin').textContent = scan.admin ? '⚠ Yes' : 'No';
+
+  const usesList = document.getElementById('m-uses');
+  usesList.innerHTML = scan.uses.map(u => `<li>${esc(u)}</li>`).join('');
+
+  const warnWrap = document.getElementById('m-warn-wrap');
+  warnWrap.innerHTML = scan.warn ? `<div class="modal-warn">⚠ ${esc(scan.warn)}</div>` : '';
+
+  document.getElementById('modal-bg').classList.add('open');
+}
+
+function closeModal(e) {
+  if (e && e.target !== document.getElementById('modal-bg')) return;
+  document.getElementById('modal-bg').classList.remove('open');
+  modalScan = null;
+}
+
+function selectFromModal() {
+  if (modalScan) selectScan(modalScan.id);
+  document.getElementById('modal-bg').classList.remove('open');
+}
+
+// Close modal on Escape
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.getElementById('modal-bg').classList.remove('open');
+  if (e.key === 'Enter' && !scanRunning && document.getElementById('panel-idle').classList.contains('active')) {
+    startScan();
+  }
+});
+
+// ──────────────────────────────────────────
+// INIT
+// ──────────────────────────────────────────
+buildScanList();
+</script>
+</body>
+</html>
